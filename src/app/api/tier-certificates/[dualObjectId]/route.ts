@@ -1,11 +1,13 @@
 /**
  * GET /api/tier-certificates/:dualObjectId
  *
- * Reads a tier certificate straight from DUAL — certificates are immutable,
- * so the on-chain object is the source of truth and no DB lookup is needed.
+ * Reads a tier certificate from DUAL. Only objects we issued (recorded in
+ * tier_certificates) are served: outside wallets have minted blank objects from
+ * this template, so a matching template_id alone doesn't prove it's genuine.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
 import { objects } from '@/lib/dual-client';
 import type { TierCertificateData } from '@/components/TierCertificate';
 
@@ -28,6 +30,11 @@ export async function GET(
   const templateId = process.env.DUAL_TIER_CERT_TEMPLATE_ID;
   if (!templateId) {
     return NextResponse.json({ error: 'DUAL_TIER_CERT_TEMPLATE_ID not configured' }, { status: 500, headers: CORS });
+  }
+
+  const issued = await db.tierCertificate.findFirst({ where: { dualObjectId }, select: { id: true } });
+  if (!issued) {
+    return NextResponse.json({ error: 'Certificate not found' }, { status: 404, headers: CORS });
   }
 
   let obj;
